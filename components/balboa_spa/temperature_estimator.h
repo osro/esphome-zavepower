@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -74,8 +73,11 @@ class TemperatureEstimator {
   float rate() const {
     if (data_.count == 0) return NAN;
     float sorted[HISTORY];
-    std::copy(data_.rates, data_.rates + data_.count, sorted);
-    std::sort(sorted, sorted + data_.count);
+    for (uint8_t i = 0; i < data_.count; ++i) {
+      uint8_t j = i;
+      for (; j > 0 && sorted[j - 1] > data_.rates[i]; --j) sorted[j] = sorted[j - 1];
+      sorted[j] = data_.rates[i];
+    }
     const uint8_t mid = data_.count / 2;
     return data_.count % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   }
