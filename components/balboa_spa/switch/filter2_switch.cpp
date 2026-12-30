@@ -25,40 +25,12 @@ namespace esphome
 
         void Filter2Switch::write_state(bool state)
         {
-            SpaFilterSettings *settings = spa->get_current_filter_settings();
-            
+            // Shown as requested until the spa confirms or refuses it.
             if (state)
-            {
-                // User wants to turn ON filter 2
-                // Check if we have a valid duration configured (start time can be 00:00 which is valid)
-                if (settings == nullptr || (settings->filter2_duration_hour == 0 && settings->filter2_duration_minute == 0))
-                {
-                    ESP_LOGE(TAG, "Cannot enable Filter 2: Invalid or no duration configured. Use filter2_duration text component to set a valid duration first.");
-                    this->publish_state(false);
-                    return;
-                }
-
-                // Enable filter 2 with the current settings
-                spa->set_filter2_config(
-                    settings->filter2_hour,
-                    settings->filter2_minute,
-                    settings->filter2_duration_hour,
-                    settings->filter2_duration_minute
-                );
-                ESP_LOGI(TAG, "Filter 2 enabled with start time %02d:%02d and duration %02d:%02d", 
-                         settings->filter2_hour, settings->filter2_minute,
-                         settings->filter2_duration_hour, settings->filter2_duration_minute);
-                // Request fresh filter settings to ensure switch state syncs promptly
-                spa->request_filter_settings_update();
-            }
+                spa->enable_filter2();
             else
-            {
-                // User wants to turn OFF filter 2
                 spa->disable_filter2();
-                ESP_LOGI(TAG, "Filter 2 disabled");
-                // Request fresh filter settings to ensure switch state syncs promptly
-                spa->request_filter_settings_update();
-            }
+            this->publish_state(state);
         }
 
     } // namespace balboa_spa

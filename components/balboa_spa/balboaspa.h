@@ -9,6 +9,7 @@
 #include "spa_state.h"
 #include "CircularBuffer.h"
 #include "confirmed_commands.h"
+#include "filter_edit.h"
 #include <cmath>
 #include <string>
 #include <iostream>
@@ -64,6 +65,7 @@ namespace esphome
       void set_filter2_start_time(uint8_t hour, uint8_t minute);
       void set_filter2_duration(uint8_t hour, uint8_t minute);
       void disable_filter2();
+      void enable_filter2();
       void toggle_light();
       void toggle_light2();
       void toggle_jet1();
@@ -102,6 +104,14 @@ namespace esphome
       ConfirmedCommands commands_;
       bool command_failed_ = false;
       bool have_status_ = false;
+      bool clock_known_ = false;
+      FilterEdit filter_edit_;
+      bool have_filter_settings_ = false;
+      void edit_filter(FilterEdit::Field field, uint8_t a, uint8_t b);
+      bool resend_filter_edit();
+      void fail_filter_edit(const char *reason);
+      void publish_filter_settings();
+      void request_filter_settings();
       void observe_controls();
       void report_command_failures();
       CircularBuffer<uint8_t, 100> input_queue;
@@ -112,15 +122,6 @@ namespace esphome
       uint8_t target_temperature = 0x00;
       uint8_t target_hour = 0x00;
       uint8_t target_minute = 0x00;
-      uint8_t target_filter1_start_hour = 0x00;
-      uint8_t target_filter1_start_minute = 0x00;
-      uint8_t target_filter1_duration_hour = 0x00;
-      uint8_t target_filter1_duration_minute = 0x00;
-      uint8_t target_filter2_start_hour = 0x00;
-      uint8_t target_filter2_start_minute = 0x00;
-      uint8_t target_filter2_duration_hour = 0x00;
-      uint8_t target_filter2_duration_minute = 0x00;
-      bool target_filter2_enable = false;
       uint8_t client_id = 0x00;
       uint8_t client_id_override = 0x00;
       bool use_client_id_override = false;
@@ -149,11 +150,13 @@ namespace esphome
       uint16_t config_response_timer = 0;     // timeout guard for an unanswered config request
       uint8_t config_retries = 0;             // consecutive unanswered config requests
       uint16_t filtersettings_update_timer = 0;   // timer for periodic filter settings requests (every 5 minutes)
+      uint32_t filter_requested_at_ = 0;
+      uint8_t filter_retries_ = 0;
 
       SpaConfig spaConfig;
       SpaState spaState;
       SpaFaultLog spaFaultLog;
-      SpaFilterSettings spaFilterSettings;
+      SpaFilterSettings spaFilterSettings{};
 
       void read_serial();
       void update_sensors();

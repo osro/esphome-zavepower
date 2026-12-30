@@ -15,11 +15,15 @@ the actual transmission/status-packet boundary. Local changes:
 - Jet fan/switch adapters: use shared retries instead of cached-update counting.
 - Light/range switches and Ready/Rest callers: absolute targets; retain requested
   switch state while pending and restore reported state on failure.
+- `filter_edit.h`: filter changes read the current schedule, apply only the edited
+  fields, write and verify, with one resend if unconfirmed. Unanswered filter requests are retried.
+- Time sync sends the panel's 12h/24h mode, read from the status message, and
+  status messages no longer overwrite a time waiting to be sent.
 - `max_toggle_attempts` accepts 1–5. `discard_updates` is accepted for backwards
   compatibility but has no effect on jets; time and fresh packets govern retries.
 
-Other upstream controls retain their original behaviour. In particular, filter
-schedules, filter enable, temperature setpoint, blower, and light 2 are not part
+Other upstream controls retain their original behaviour. In particular,
+temperature setpoint, blower, and light 2 are not part
 of the confirmation mechanism. Review local changes before replacing this copy
 with a newer upstream version.
 

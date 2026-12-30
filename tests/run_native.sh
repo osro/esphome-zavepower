@@ -10,3 +10,7 @@ ${CXX:-c++} -std=c++17 -Wall -Wextra -Wno-vla-cxx-extension -Itests/stubs -I. \
   tests/uart_commands_test.cpp components/balboa_spa/balboaspa.cpp \
   -o "$build_dir/uart"
 "$build_dir/uart"
+${CXX:-c++} -std=c++17 -Wall -Wextra -Wno-vla-cxx-extension -Itests/stubs -I. \
+  tests/uart_filter_clock_test.cpp components/balboa_spa/balboaspa.cpp \
+  -o "$build_dir/filter_clock"
+"$build_dir/filter_clock"
