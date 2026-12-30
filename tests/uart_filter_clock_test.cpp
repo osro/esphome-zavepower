@@ -57,7 +57,129 @@ void short_filter_reply_is_ignored() {
   assert(t.spa.get_current_filter_settings()->filter1_hour == 2);
 }
 
+using Schedule = std::array<uint8_t, 8>;
+void finished(const FilterSpa &t) {
+  assert(!t.spa.commands_pending() && !t.spa.command_failed());
+}
+
+void one_field_edit_right_after_boot_keeps_the_rest() {
+  FilterSpa t;
+  t.spa.set_filter1_start_time(5, 15);
+  assert(t.spa.commands_pending());
+  t.run(3000);
+  assert((t.fake.schedule == Schedule{{5, 15, 1, 0, 0x80 | 12, 0, 1, 30}}));
+  assert(t.fake.filter_writes == 1);
+  assert(t.seen == 1); // only the check is published, not the pre-write read
+  finished(t);
+}
+
+void change_made_on_the_panel_survives_an_edit() {
+  FilterSpa t; t.run(2000);
+  t.fake.schedule[2] = 3;
+  t.spa.set_filter1_start_time(5, 0); t.run(3000);
+  assert(t.fake.schedule[0] == 5 && t.fake.schedule[2] == 3);
+  finished(t);
+}
+
+void quick_edits_become_one_write() {
+  FilterSpa t; t.run(2000);
+  t.spa.set_filter1_start_time(1, 10);
+  t.spa.set_filter1_duration(2, 20);
+  t.spa.set_filter2_start_time(13, 30);
+  t.spa.set_filter2_duration(3, 40);
+  t.run(3000);
+  assert((t.fake.schedule == Schedule{{1, 10, 2, 20, 0x80 | 13, 30, 3, 40}}));
+  assert(t.fake.filter_writes == 1);
+  finished(t);
+}
+
+void temperature_command_and_filter_edit_are_both_sent() {
+  FilterSpa t; t.run(2000);
+  t.spa.set_filter1_start_time(5, 0);
+  t.spa.set_temp(36); t.run(3000);
+  assert(t.fake.temp_writes == 1 && t.fake.setpoint == 72);
+  assert(t.fake.filter_writes == 1 && t.fake.schedule[0] == 5);
+}
+
+void filter2_off_and_on_keeps_its_times() {
+  FilterSpa t; t.run(2000);
+  t.spa.disable_filter2(); t.run(3000);
+  assert((t.fake.schedule == Schedule{{2, 0, 1, 0, 12, 0, 1, 30}}));
+  finished(t);
+  t.spa.enable_filter2(); t.run(3000);
+  assert((t.fake.schedule == Schedule{{2, 0, 1, 0, 0x80 | 12, 0, 1, 30}}));
+  finished(t);
+}
+
+void setting_a_filter2_time_enables_it() {
+  FilterSpa t; t.fake.schedule[4] = 12; t.run(2000);
+  t.spa.set_filter2_duration(2, 0); t.run(3000);
+  assert(t.fake.schedule[4] == (0x80 | 12) && t.fake.schedule[6] == 2);
+  finished(t);
+}
+
+void filter2_without_duration_is_not_switched_on() {
+  FilterSpa t; t.fake.schedule = {{2, 0, 1, 0, 12, 0, 0, 0}}; t.run(2000);
+  t.spa.enable_filter2(); t.run(3000);
+  assert(t.fake.filter_writes == 0);
+  assert(!t.spa.commands_pending() && t.spa.command_failed());
+}
+
+void ignored_write_reports_failure_and_shows_the_spa_value() {
+  FilterSpa t; t.fake.accept_filter_writes = false; t.run(2000);
+  uint8_t shown = 0;
+  t.spa.register_filter_listener([&](SpaFilterSettings *f) { shown = f->filter1_hour; });
+  t.spa.set_filter1_start_time(5, 0); t.run(3000);
+  assert(t.fake.filter_writes == 1 && shown == 2);
+  assert(!t.spa.commands_pending() && t.spa.command_failed());
+}
+
+void unanswered_read_writes_nothing_and_fails_after_30s() {
+  FilterSpa t; t.run(2000);
+  int published = t.seen;
+  t.fake.answer_filter_requests = false;
+  t.spa.set_filter1_start_time(5, 0);
+  t.run(29000);
+  assert(t.spa.commands_pending() && !t.spa.command_failed());
+  t.run(2000);
+  assert(!t.spa.commands_pending() && t.spa.command_failed());
+  assert(t.fake.filter_writes == 0);
+  assert(t.seen == published + 1); // controls return to the last known values
+}
+
+void reply_from_before_the_write_is_not_the_check() {
+  FilterSpa t; t.run(2000);
+  auto old_reply = t.fake.filter_frame();
+  t.spa.set_filter1_start_time(5, 0);
+  while (t.fake.filter_writes == 0) t.fake.step(t.spa);
+  receive(t.spa, old_reply, t.fake.now);
+  assert(t.spa.commands_pending() && !t.spa.command_failed());
+  t.run(3000);
+  finished(t);
+}
+
+void edit_during_the_check_keeps_both() {
+  FilterSpa t; t.fake.accept_filter_writes = false; t.run(2000);
+  t.spa.set_filter1_start_time(5, 0);
+  while (t.fake.filter_writes == 0) t.fake.step(t.spa);
+  t.fake.accept_filter_writes = true;
+  t.spa.set_filter1_duration(2, 0); t.run(3000);
+  assert(t.fake.schedule[0] == 5 && t.fake.schedule[2] == 2);
+  finished(t);
+}
+
 int main() {
+  one_field_edit_right_after_boot_keeps_the_rest();
+  change_made_on_the_panel_survives_an_edit();
+  quick_edits_become_one_write();
+  temperature_command_and_filter_edit_are_both_sent();
+  filter2_off_and_on_keeps_its_times();
+  setting_a_filter2_time_enables_it();
+  filter2_without_duration_is_not_switched_on();
+  ignored_write_reports_failure_and_shows_the_spa_value();
+  unanswered_read_writes_nothing_and_fails_after_30s();
+  reply_from_before_the_write_is_not_the_check();
+  edit_during_the_check_keeps_both();
   identical_filter_replies_are_processed();
   lost_filter_reply_is_retried_then_left_to_periodic_refresh();
   short_filter_reply_is_ignored();

@@ -134,6 +134,14 @@ namespace esphome
             commands_.tick(now);
             report_command_failures();
 
+            if (filter_edit_.expired(millis()))
+            {
+                filter_edit_.clear();
+                filtersettings_request_status = 0;
+                fail_filter_edit("no confirmation within 30s");
+                publish_filter_settings();
+            }
+
             // Run through listeners
             for (const auto &listener : this->listeners_)
             {
@@ -223,7 +231,7 @@ namespace esphome
         {
             for (int i = 0; i < ConfirmedCommands::COUNT; ++i)
                 if (commands_.pending(static_cast<ConfirmedCommands::Control>(i))) return true;
-            return false;
+            return filter_edit_.active();
         }
 
         void BalboaSpa::report_command_failures()
@@ -266,6 +274,8 @@ namespace esphome
 
         void BalboaSpa::request_filter_settings_update()
         {
+            if (filter_edit_.active())
+                return; // the edit makes its own requests
             ESP_LOGD(TAG, "Requesting spa filter settings update");
             filtersettings_request_status = 0; // Reset to request filter settings again
         }
@@ -303,79 +313,71 @@ namespace esphome
 
         void BalboaSpa::set_filter1_config(uint8_t start_hour, uint8_t start_minute, uint8_t duration_hour, uint8_t duration_minute)
         {
-            if (start_hour < 24 && start_minute < 60 && duration_hour < 24 && duration_minute < 60)
-            {
-                target_filter1_start_hour = start_hour;
-                target_filter1_start_minute = start_minute;
-                target_filter1_duration_hour = duration_hour;
-                target_filter1_duration_minute = duration_minute;
-                send_command = 0x25; // Filter configuration command
-            }
+            set_filter1_start_time(start_hour, start_minute);
+            set_filter1_duration(duration_hour, duration_minute);
         }
 
         void BalboaSpa::set_filter2_config(uint8_t start_hour, uint8_t start_minute, uint8_t duration_hour, uint8_t duration_minute)
         {
-            if (start_hour < 24 && start_minute < 60 && duration_hour < 24 && duration_minute < 60)
-            {
-                target_filter2_start_hour = start_hour;
-                target_filter2_start_minute = start_minute;
-                target_filter2_duration_hour = duration_hour;
-                target_filter2_duration_minute = duration_minute;
-                target_filter2_enable = true;
-                send_command = 0x25; // Filter configuration command
-            }
+            set_filter2_start_time(start_hour, start_minute);
+            set_filter2_duration(duration_hour, duration_minute);
         }
 
-        void BalboaSpa::disable_filter2()
-        {
-            target_filter2_enable = false;
-            send_command = 0x25; // Filter configuration command
-        }
+        void BalboaSpa::enable_filter2() { edit_filter(FilterEdit::F2_ENABLE, FilterEdit::SWITCH_ON, 0); }
+
+        void BalboaSpa::disable_filter2() { edit_filter(FilterEdit::F2_ENABLE, FilterEdit::OFF, 0); }
 
         void BalboaSpa::set_filter1_start_time(uint8_t hour, uint8_t minute)
         {
             if (hour < 24 && minute < 60)
-            {
-                target_filter1_start_hour = hour;
-                target_filter1_start_minute = minute;
-                send_command = 0x25; // Filter configuration command
-                ESP_LOGI(TAG, "Filter 1 start time set to %02d:%02d", hour, minute);
-            }
+                edit_filter(FilterEdit::F1_START, hour, minute);
         }
 
         void BalboaSpa::set_filter1_duration(uint8_t hour, uint8_t minute)
         {
             if (hour < 24 && minute < 60)
-            {
-                target_filter1_duration_hour = hour;
-                target_filter1_duration_minute = minute;
-                send_command = 0x25; // Filter configuration command
-                ESP_LOGI(TAG, "Filter 1 duration set to %02d:%02d", hour, minute);
-            }
+                edit_filter(FilterEdit::F1_DURATION, hour, minute);
         }
 
         void BalboaSpa::set_filter2_start_time(uint8_t hour, uint8_t minute)
         {
             if (hour < 24 && minute < 60)
-            {
-                target_filter2_start_hour = hour;
-                target_filter2_start_minute = minute;
-                target_filter2_enable = true;
-                send_command = 0x25; // Filter configuration command
-                ESP_LOGI(TAG, "Filter 2 start time set to %02d:%02d", hour, minute);
-            }
+                edit_filter(FilterEdit::F2_START, hour, minute);
         }
 
         void BalboaSpa::set_filter2_duration(uint8_t hour, uint8_t minute)
         {
             if (hour < 24 && minute < 60)
+                edit_filter(FilterEdit::F2_DURATION, hour, minute);
+        }
+
+        void BalboaSpa::edit_filter(FilterEdit::Field field, uint8_t a, uint8_t b)
+        {
+            // Only a reply to a request made after this point may be used.
+            if (filter_edit_.phase() == FilterEdit::IDLE || filter_edit_.phase() == FilterEdit::VERIFYING)
             {
-                target_filter2_duration_hour = hour;
-                target_filter2_duration_minute = minute;
-                target_filter2_enable = true;
-                send_command = 0x25; // Filter configuration command
-                ESP_LOGI(TAG, "Filter 2 duration set to %02d:%02d", hour, minute);
+                filtersettings_request_status = 0;
+                filter_retries_ = 0;
             }
+            filter_edit_.set(field, a, b, millis());
+            command_failed_ = false;
+            status_clear_warning();
+            ESP_LOGI(TAG, "Filter edit requested: field=%d", field);
+        }
+
+        void BalboaSpa::fail_filter_edit(const char *reason)
+        {
+            command_failed_ = true;
+            status_set_warning(LOG_STR("Spa did not confirm requested state"));
+            ESP_LOGW(TAG, "Filter edit failed: %s", reason);
+        }
+
+        void BalboaSpa::publish_filter_settings()
+        {
+            if (!have_filter_settings_)
+                return;
+            for (const auto &filter_listener : this->filter_listeners_)
+                filter_listener(&spaFilterSettings);
         }
 
         void BalboaSpa::toggle_light()
@@ -555,7 +557,39 @@ namespace esphome
                     }
                     else if (send_command == 0x00 || hold_time)
                     {
-                        if (config_request_status == 0)
+                        SpaFilterSettings edited = spaFilterSettings;
+                        if (filter_edit_.phase() == FilterEdit::WRITING && !filter_edit_.apply(edited))
+                        {
+                            fail_filter_edit("Filter 2 has no duration");
+                            if (!filter_edit_.has_changes())
+                            {
+                                filter_edit_.clear();
+                                publish_filter_settings();
+                            }
+                        }
+
+                        if (filter_edit_.phase() == FilterEdit::WRITING)
+                        {
+                            output_queue.push(client_id);
+                            output_queue.push(0xBF);
+                            output_queue.push(0x23);
+                            output_queue.push(edited.filter1_hour);
+                            output_queue.push(edited.filter1_minute);
+                            output_queue.push(edited.filter1_duration_hour);
+                            output_queue.push(edited.filter1_duration_minute);
+                            // Bit 7 enables filter 2; the start hour is kept either way.
+                            output_queue.push(edited.filter2_hour | (edited.filter2_enable ? 0x80 : 0x00));
+                            output_queue.push(edited.filter2_minute);
+                            output_queue.push(edited.filter2_duration_hour);
+                            output_queue.push(edited.filter2_duration_minute);
+                            filter_edit_.written(edited);
+                            filtersettings_request_status = 0;
+                        }
+                        else if (filter_edit_.active() && filtersettings_request_status == 0)
+                        {
+                            request_filter_settings();
+                        }
+                        else if (config_request_status == 0)
                         { // Get configuration of the hot tub
                             output_queue.push(client_id);
                             output_queue.push(0xBF);
@@ -583,15 +617,7 @@ namespace esphome
                           // finished, whether it succeeded (2), was already processed
                           // (3) or was abandoned. Waiting only for status 2 meant an
                           // unanswered fault log blocked this branch permanently.
-                            output_queue.push(client_id);
-                            output_queue.push(0xBF);
-                            output_queue.push(0x22);
-                            output_queue.push(0x01);
-                            output_queue.push(0x00);
-                            output_queue.push(0x00);
-                            ESP_LOGD(TAG, "Spa/debug/filtersettings_request_status: %s", "requesting filter settings");
-                            filtersettings_request_status = 1;
-                            filter_requested_at_ = millis();
+                            request_filter_settings();
                         }
                         else
                         {
@@ -608,21 +634,6 @@ namespace esphome
                         output_queue.push(0x27);
                         output_queue.push(send_preference_code);
                         output_queue.push(send_preference_data);
-                    }
-                    else if (send_command == 0x25)
-                    {
-                        // Filter configuration command
-                        output_queue.push(client_id);
-                        output_queue.push(0xBF);
-                        output_queue.push(0x23);
-                        output_queue.push(target_filter1_start_hour);
-                        output_queue.push(target_filter1_start_minute);
-                        output_queue.push(target_filter1_duration_hour);
-                        output_queue.push(target_filter1_duration_minute);
-                        output_queue.push(target_filter2_enable ? (target_filter2_start_hour | 0x80) : 0x00);
-                        output_queue.push(target_filter2_start_minute);
-                        output_queue.push(target_filter2_duration_hour);
-                        output_queue.push(target_filter2_duration_minute);
                     }
                     else
                     {
@@ -1033,8 +1044,25 @@ namespace esphome
             last_state_crc = input_queue[input_queue[1]];
         }
 
+        void BalboaSpa::request_filter_settings()
+        {
+            output_queue.push(client_id);
+            output_queue.push(0xBF);
+            output_queue.push(0x22);
+            output_queue.push(0x01);
+            output_queue.push(0x00);
+            output_queue.push(0x00);
+            ESP_LOGD(TAG, "Spa/debug/filtersettings_request_status: %s", "requesting filter settings");
+            filtersettings_request_status = 1;
+            filter_requested_at_ = millis();
+        }
+
         void BalboaSpa::decodeFilterSettings()
         {
+            // During an edit, only the reply to our own latest request counts.
+            if (filter_edit_.active() && filtersettings_request_status != 1)
+                return;
+
             spaFilterSettings.filter1_hour = input_queue[5];
             spaFilterSettings.filter1_minute = input_queue[6];
             spaFilterSettings.filter1_duration_hour = input_queue[7];
@@ -1063,6 +1091,25 @@ namespace esphome
             filtersettings_request_status = 2;
             filtersettings_update_timer = 0; // Reset timer after successful decode
 
+            have_filter_settings_ = true;
+            last_state_crc = input_queue[input_queue[1]];
+
+            if (filter_edit_.phase() == FilterEdit::READING)
+            {
+                filter_edit_.schedule_read();
+                return; // publish only once the write has been checked
+            }
+            if (filter_edit_.phase() == FilterEdit::WRITING)
+                return;
+            if (filter_edit_.phase() == FilterEdit::VERIFYING)
+            {
+                if (!filter_edit_.matches(spaFilterSettings))
+                    fail_filter_edit("spa reports a different schedule");
+                else
+                    ESP_LOGI(TAG, "Filter edit confirmed");
+                filter_edit_.clear();
+            }
+
             // Notify listeners about filter settings update
             for (const auto &listener : this->listeners_)
             {
@@ -1074,9 +1121,6 @@ namespace esphome
             {
                 filter_listener(&spaFilterSettings);
             }
-
-            // Update CRC state to prevent reprocessing the same message
-            last_state_crc = input_queue[input_queue[1]];
         }
 
         void BalboaSpa::decodeFault()
