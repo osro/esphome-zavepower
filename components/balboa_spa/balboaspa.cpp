@@ -96,6 +96,24 @@ namespace esphome
                 faultlog_response_timer = 0;
             }
 
+            // An unanswered filter request is retried, then left to the
+            // periodic refresh.
+            if (filtersettings_request_status == 1 && uint32_t(now - filter_requested_at_) >= 10000)
+            {
+                if (filter_retries_ < 3)
+                {
+                    filter_retries_++;
+                    filtersettings_request_status = 0; // ask again
+                }
+                else
+                {
+                    filter_retries_ = 0;
+                    filtersettings_request_status = 2;
+                    filtersettings_update_timer = 0;
+                    ESP_LOGW(TAG, "No filter settings reply after 3 retries");
+                }
+            }
+
             // Filter settings periodic update timer (every 5 minutes)
             if (filtersettings_request_status == 2)
             {
@@ -573,6 +591,7 @@ namespace esphome
                             output_queue.push(0x00);
                             ESP_LOGD(TAG, "Spa/debug/filtersettings_request_status: %s", "requesting filter settings");
                             filtersettings_request_status = 1;
+                            filter_requested_at_ = millis();
                         }
                         else
                         {
@@ -643,11 +662,9 @@ namespace esphome
                 }
                 else if (input_queue[2] == client_id && input_queue[4] == 0x23)
                 { // FF AF 23:Filter Cycle Message - Packet index offset 5
-                    if (last_state_crc != input_queue[input_queue[1]])
-                    {
-                        ESP_LOGD(TAG, "Spa/debug/faultlog_request_status: %s", "decoding filter settings");
+                    // Identical replies still answer the request.
+                    if (input_queue[1] >= 13)
                         decodeFilterSettings();
-                    }
                 }
                 else
                 {
@@ -1042,6 +1059,7 @@ namespace esphome
             std::snprintf(filter_payload, payload_length + 1, format_string, spaFilterSettings.filter2_hour, spaFilterSettings.filter2_minute, spaFilterSettings.filter2_duration_hour, spaFilterSettings.filter2_duration_minute);
             ESP_LOGD(TAG, "Spa/filter2/state: %s", filter_payload);
 
+            filter_retries_ = 0;
             filtersettings_request_status = 2;
             filtersettings_update_timer = 0; // Reset timer after successful decode
 

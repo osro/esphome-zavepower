@@ -15,10 +15,13 @@ actions can change spa settings the owner did not touch:
   bit 7 selects 24h display and we never set it. The time-sync blueprint
   presses this button on every run.
 
-A related defect makes the first worse: **the schedule stops refreshing.** A
-filter reply identical to the last decoded message is skipped, which leaves the
-request marked outstanding forever. A lost reply does the same. Later changes
-made on the topside panel are then never seen.
+A related defect: **a lost filter reply stops the refresh for good.** The
+request stays marked outstanding, so later changes made on the topside panel are
+never seen. (An identical reply is also skipped if no status message arrived in
+between, which is rare in practice.)
+
+Implementation also found that **status messages overwrite a time waiting to be
+sent**, so a sync can write the spa's old time back.
 
 These come from reading the code; tests must reproduce each before it is fixed.
 

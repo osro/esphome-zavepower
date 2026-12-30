@@ -150,11 +150,13 @@ namespace esphome
       uint16_t config_response_timer = 0;     // timeout guard for an unanswered config request
       uint8_t config_retries = 0;             // consecutive unanswered config requests
       uint16_t filtersettings_update_timer = 0;   // timer for periodic filter settings requests (every 5 minutes)
+      uint32_t filter_requested_at_ = 0;
+      uint8_t filter_retries_ = 0;
 
       SpaConfig spaConfig;
       SpaState spaState;
       SpaFaultLog spaFaultLog;
-      SpaFilterSettings spaFilterSettings;
+      SpaFilterSettings spaFilterSettings{};
 
       void read_serial();
       void update_sensors();
