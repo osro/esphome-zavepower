@@ -516,12 +516,15 @@ namespace esphome
                         input_queue.clear();
                         return;
                     }
-                    if (send_command == 0x21)
+                    // Setting the time also selects 12h/24h, so wait until the
+                    // panel's mode is known.
+                    bool hold_time = send_command == 0x21 && !clock_known_;
+                    if (send_command == 0x21 && !hold_time)
                     {
                         output_queue.push(client_id);
                         output_queue.push(0xBF);
                         output_queue.push(0x21);
-                        output_queue.push(target_hour);
+                        output_queue.push(spaConfig.clock_mode ? (target_hour | 0x80) : target_hour);
                         output_queue.push(target_minute);
                     }
                     else if (send_command == 0xff)
@@ -532,7 +535,7 @@ namespace esphome
                         output_queue.push(0x20);
                         output_queue.push(target_temperature);
                     }
-                    else if (send_command == 0x00)
+                    else if (send_command == 0x00 || hold_time)
                     {
                         if (config_request_status == 0)
                         { // Get configuration of the hot tub
@@ -612,7 +615,8 @@ namespace esphome
                     }
 
                     rs485_send();
-                    send_command = 0x00;
+                    if (!hold_time)
+                        send_command = 0x00;
                 }
                 else if (input_queue[2] == client_id && input_queue[4] == 0x2E)
                 {
@@ -762,7 +766,6 @@ namespace esphome
             spaConfig.aux1 = ((input_queue[9] & 0x01) != 0);
             spaConfig.aux2 = ((input_queue[9] & 0x02) != 0);
             spaConfig.temperature_scale = input_queue[3] & 0x01; // Read temperature scale - 0 -> Farenheit, 1-> Celcius
-            spaConfig.clock_mode = (input_queue[3] >> 1) & 0x1;  // Read clock mode - 0 -> 12h, 1-> 24h
             ESP_LOGD(TAG, "Spa/config/pumps1: %d", spaConfig.pump1);
             ESP_LOGD(TAG, "Spa/config/pumps2: %d", spaConfig.pump2);
             ESP_LOGD(TAG, "Spa/config/pumps3: %d", spaConfig.pump3);
@@ -911,17 +914,14 @@ namespace esphome
 
             // 8:Flag Byte 3 Hour & 9:Flag Byte 4 Minute => Time
 
-            target_hour = input_queue[8];
-            target_minute = input_queue[9];
+            // Not target_hour/minute: those hold a time still waiting to be sent.
+            // Do not trigger a new state for clock
+            spaState.hour = input_queue[8];
+            spaState.minutes = input_queue[9];
 
-            if (target_hour != spaState.hour || target_minute != spaState.minutes)
-            {
-                // Do not trigger a new state for clock
-                // newState = true;
-                // ESP_LOGD(TAG, "Spa/time/state %s", s.c_str());
-                spaState.hour = target_hour;
-                spaState.minutes = target_minute;
-            }
+            // Clock display mode. The config reply has no usable copy of it.
+            spaConfig.clock_mode = (input_queue[14] >> 1) & 0x1; // 0 -> 12h, 1 -> 24h
+            clock_known_ = true;
 
             spaState.rest_mode = input_queue[10];
 

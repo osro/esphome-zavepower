@@ -102,6 +102,7 @@ namespace esphome
       ConfirmedCommands commands_;
       bool command_failed_ = false;
       bool have_status_ = false;
+      bool clock_known_ = false;
       void observe_controls();
       void report_command_failures();
       CircularBuffer<uint8_t, 100> input_queue;
