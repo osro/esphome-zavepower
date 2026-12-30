@@ -19,6 +19,8 @@ the actual transmission/status-packet boundary. Local changes:
   fields, write and verify, with one resend if unconfirmed. Unanswered filter requests are retried.
 - Time sync sends the panel's 12h/24h mode, read from the status message, and
   status messages no longer overwrite a time waiting to be sent.
+- `temperature_estimator.h`, `sensor/estimated_temperature.*`: estimated water
+  temperature while the spa sends no reading.
 - `max_toggle_attempts` accepts 1–5. `discard_updates` is accepted for backwards
   compatibility but has no effect on jets; time and fresh packets govern retries.
 

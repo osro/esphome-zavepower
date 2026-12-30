@@ -25,6 +25,8 @@ class SpaState {
             heat_state = 254;
             target_temp = NAN;
             current_temp = NAN;
+            reading_c = NAN;
+            raw_temp = 0xFF;
             reminder = 0;
         }
         uint8_t jet1 :2;
@@ -42,7 +44,9 @@ class SpaState {
         uint8_t rest_mode;
         uint8_t heat_state;
         float target_temp;
-        float current_temp;
+        float current_temp;  // last reading, kept while the spa sends none
+        float reading_c;     // reading in the latest status; NAN if it had none
+        uint8_t raw_temp;    // as sent by the spa; 0xFF = no reading
         uint8_t reminder;
 };
 }  // namespace balboa_spa
