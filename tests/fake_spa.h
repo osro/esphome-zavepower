@@ -15,6 +15,7 @@ struct FakeSpa {
   bool answer_filter_requests = true;
   bool accept_filter_writes = true;
   bool send_status = true;
+  int writes_to_lose = 0;
 
   // What the device did
   int filter_requests = 0, filter_writes = 0, time_writes = 0, temp_writes = 0;
@@ -67,7 +68,9 @@ struct FakeSpa {
       if (answer_filter_requests) reply = filter_frame();
     } else if (type == 0x23) {
       ++filter_writes;
-      if (accept_filter_writes)
+      if (writes_to_lose > 0)
+        --writes_to_lose;
+      else if (accept_filter_writes)
         for (int i = 0; i < 8; ++i) schedule[i] = tx[5 + i];
     } else if (type == 0x21) {
       ++time_writes;

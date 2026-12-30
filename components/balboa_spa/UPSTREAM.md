@@ -16,7 +16,7 @@ the actual transmission/status-packet boundary. Local changes:
 - Light/range switches and Ready/Rest callers: absolute targets; retain requested
   switch state while pending and restore reported state on failure.
 - `filter_edit.h`: filter changes read the current schedule, apply only the edited
-  fields, write and verify. Unanswered filter requests are retried.
+  fields, write and verify, with one resend if unconfirmed. Unanswered filter requests are retried.
 - Time sync sends the panel's 12h/24h mode, read from the status message, and
   status messages no longer overwrite a time waiting to be sent.
 - `max_toggle_attempts` accepts 1–5. `discard_updates` is accepted for backwards

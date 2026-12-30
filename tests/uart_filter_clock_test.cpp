@@ -130,7 +130,7 @@ void ignored_write_reports_failure_and_shows_the_spa_value() {
   uint8_t shown = 0;
   t.spa.register_filter_listener([&](SpaFilterSettings *f) { shown = f->filter1_hour; });
   t.spa.set_filter1_start_time(5, 0); t.run(3000);
-  assert(t.fake.filter_writes == 1 && shown == 2);
+  assert(t.fake.filter_writes == 2 && shown == 2); // one resend, then give up
   assert(!t.spa.commands_pending() && t.spa.command_failed());
 }
 
@@ -168,7 +168,44 @@ void edit_during_the_check_keeps_both() {
   finished(t);
 }
 
+void lost_write_is_resent_once_on_a_fresh_read() {
+  FilterSpa t; t.fake.writes_to_lose = 1; t.run(2000);
+  t.spa.set_filter1_start_time(5, 0);
+  while (t.fake.filter_writes == 0) t.fake.step(t.spa);
+  t.fake.schedule[2] = 3; // changed on the panel between the attempts
+  t.run(3000);
+  assert(t.fake.filter_writes == 2);
+  assert(t.fake.schedule[0] == 5 && t.fake.schedule[2] == 3);
+  finished(t);
+}
+
+void write_that_cannot_be_checked_is_resent_after_30s() {
+  FilterSpa t; t.run(2000);
+  t.spa.set_filter1_start_time(5, 0);
+  while (t.fake.filter_writes == 0) t.fake.step(t.spa);
+  t.fake.answer_filter_requests = false;
+  t.run(31000);
+  assert(t.spa.commands_pending() && !t.spa.command_failed());
+  t.fake.answer_filter_requests = true;
+  t.run(12000);
+  assert(t.fake.filter_writes == 2);
+  finished(t);
+}
+
+void a_new_edit_gets_its_own_resend() {
+  FilterSpa t; t.fake.accept_filter_writes = false; t.run(2000);
+  t.spa.set_filter1_start_time(5, 0); t.run(3000);
+  assert(t.spa.command_failed() && t.fake.filter_writes == 2);
+  t.fake.accept_filter_writes = true; t.fake.writes_to_lose = 1;
+  t.spa.set_filter1_start_time(6, 0); t.run(3000);
+  assert(t.fake.filter_writes == 4 && t.fake.schedule[0] == 6);
+  finished(t);
+}
+
 int main() {
+  lost_write_is_resent_once_on_a_fresh_read();
+  write_that_cannot_be_checked_is_resent_after_30s();
+  a_new_edit_gets_its_own_resend();
   one_field_edit_right_after_boot_keeps_the_rest();
   change_made_on_the_panel_survives_an_edit();
   quick_edits_become_one_write();

@@ -108,6 +108,7 @@ namespace esphome
       FilterEdit filter_edit_;
       bool have_filter_settings_ = false;
       void edit_filter(FilterEdit::Field field, uint8_t a, uint8_t b);
+      bool resend_filter_edit();
       void fail_filter_edit(const char *reason);
       void publish_filter_settings();
       void request_filter_settings();

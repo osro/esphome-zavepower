@@ -269,9 +269,10 @@ heat-mode and range requests do use the shared controller.
 The spa only accepts a whole filter schedule. For each edit the device reads the
 current schedule, changes the fields you edited, writes it and reads it back, so
 your other settings (including changes made on the topside panel) are kept.
-**Spa Command Pending** is on meanwhile. **Spa Command Failed** turns on if the
-spa reports a different schedule or nothing is confirmed within 30 seconds; the
-write is not resent. Turning Filter 2 off keeps its start time and duration.
+**Spa Command Pending** is on meanwhile. If the spa reports a different
+schedule, or nothing is confirmed within 30 seconds of writing, the device reads
+the schedule again and writes once more. **Spa Command Failed** turns on if that
+attempt is not confirmed either. Turning Filter 2 off keeps its start time and duration.
 
 ### Spa clock
 

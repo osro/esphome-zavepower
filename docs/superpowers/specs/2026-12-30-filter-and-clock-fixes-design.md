@@ -50,8 +50,11 @@ These come from reading the code; tests must reproduce each before it is fixed.
    pending flag, so a temperature or clock command cannot replace it.
 3. The schedule is read again. If it matches, the edit is done. If not, the
    controls return to what the spa reports.
-4. Spa Command Pending is on from edit to check. Spa Command Failed turns on if
-   the check does not match or 30 seconds pass. There is no automatic resend.
+4. Spa Command Pending is on from edit to check. If the check does not match, or
+   30 seconds pass after writing, steps 1 to 3 run once more. Spa Command Failed
+   turns on if that also fails, or if 30 seconds pass with nothing written.
+   (The single resend was added after a trial on a spa, where one of five writes
+   was not applied.)
 
 The reply in step 2 is not published, so controls don't flicker back to the old
 value. An edit made after the write starts a new cycle.

@@ -23,6 +23,7 @@ class FilterEdit {
   void set(Field field, uint8_t a, uint8_t b, uint32_t now) {
     changes_[field] = {true, a, b};
     if (field == F2_START || field == F2_DURATION) changes_[F2_ENABLE] = {true, IMPLIED_BY_TIME, 0};
+    resent_ = false;
     // A schedule that is read but not yet written is still good to apply to.
     if (phase_ != WRITING) phase_ = READING;
     started_ = now;
@@ -30,6 +31,17 @@ class FilterEdit {
 
   // The current schedule has arrived; write at the next transmission slot.
   void schedule_read() { phase_ = WRITING; }
+
+  // An unconfirmed write is tried once more, from a fresh read so that changes
+  // made elsewhere in the meantime are kept. Returns false if there is nothing
+  // to resend or it has already been resent.
+  bool retry(uint32_t now) {
+    if (phase_ != VERIFYING || resent_) return false;
+    resent_ = true;
+    phase_ = READING;
+    started_ = now;
+    return true;
+  }
 
   // Applies the changes to a freshly read schedule. Returns false if switching
   // Filter 2 on was refused because it has no duration; that change is dropped.
@@ -103,6 +115,7 @@ class FilterEdit {
   std::array<Change, COUNT> changes_{};
   SpaFilterSettings expected_{};
   Phase phase_{IDLE};
+  bool resent_{false};
   uint32_t started_{0};
 };
 

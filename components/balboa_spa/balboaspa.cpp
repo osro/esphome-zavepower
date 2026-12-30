@@ -134,7 +134,7 @@ namespace esphome
             commands_.tick(now);
             report_command_failures();
 
-            if (filter_edit_.expired(millis()))
+            if (filter_edit_.expired(millis()) && !resend_filter_edit())
             {
                 filter_edit_.clear();
                 filtersettings_request_status = 0;
@@ -363,6 +363,16 @@ namespace esphome
             command_failed_ = false;
             status_clear_warning();
             ESP_LOGI(TAG, "Filter edit requested: field=%d", field);
+        }
+
+        bool BalboaSpa::resend_filter_edit()
+        {
+            if (!filter_edit_.retry(millis()))
+                return false;
+            filtersettings_request_status = 0;
+            filter_retries_ = 0;
+            ESP_LOGW(TAG, "Filter edit not confirmed, sending it once more");
+            return true;
         }
 
         void BalboaSpa::fail_filter_edit(const char *reason)
@@ -1103,10 +1113,12 @@ namespace esphome
                 return;
             if (filter_edit_.phase() == FilterEdit::VERIFYING)
             {
-                if (!filter_edit_.matches(spaFilterSettings))
-                    fail_filter_edit("spa reports a different schedule");
-                else
+                if (filter_edit_.matches(spaFilterSettings))
                     ESP_LOGI(TAG, "Filter edit confirmed");
+                else if (resend_filter_edit())
+                    return;
+                else
+                    fail_filter_edit("spa reports a different schedule");
                 filter_edit_.clear();
             }
 
