@@ -202,7 +202,17 @@ void a_new_edit_gets_its_own_resend() {
   finished(t);
 }
 
+void temperature_reading_is_absent_when_the_spa_sends_none() {
+  FilterSpa t; t.fake.water = 74; t.run(500);
+  assert(t.spa.get_current_state()->reading_c == 37);
+  t.fake.water = 0xff; t.run(500);
+  assert(std::isnan(t.spa.get_current_state()->reading_c));
+  assert(t.spa.get_current_state()->raw_temp == 0xff);
+  assert(t.spa.get_current_state()->current_temp == 37); // still shown
+}
+
 int main() {
+  temperature_reading_is_absent_when_the_spa_sends_none();
   lost_write_is_resent_once_on_a_fresh_read();
   write_that_cannot_be_checked_is_resent_after_30s();
   a_new_edit_gets_its_own_resend();

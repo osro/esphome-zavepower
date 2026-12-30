@@ -274,6 +274,17 @@ schedule, or nothing is confirmed within 30 seconds of writing, the device reads
 the schedule again and writes once more. **Spa Command Failed** turns on if that
 attempt is not confirmed either. Turning Filter 2 off keeps its start time and duration.
 
+### Estimated water temperature
+
+The spa only measures the tub while a pump runs, so in Rest mode **Water
+Temperature** can be hours old. **Estimated Water Temperature** follows real
+readings while water flows and, while the spa is idle, falls at the rate your own
+tub usually cools (**Cooling Rate**, the median of the last seven idle periods).
+While idle it is unknown until the device has seen one idle period of 4 hours or
+more. Using the spa, an open cover or a sudden weather change makes it less
+accurate until the next real reading. Nothing needs configuring, and nothing
+leaves your home.
+
 ### Spa clock
 
 **Sync Spa Time** keeps the panel's 12h or 24h display. Releases up to 1.1.2

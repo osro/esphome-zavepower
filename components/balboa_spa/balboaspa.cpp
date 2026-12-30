@@ -911,6 +911,8 @@ namespace esphome
             }
 
             // 7:Flag Byte 2 - Actual temperature
+            spaState.raw_temp = input_queue[7];
+            float reading_c = NAN;
             if (input_queue[7] != 0xFF)
             {
                 if (spa_temp_scale == TEMP_SCALE::C)
@@ -935,11 +937,13 @@ namespace esphome
                 }
                 else if (esphome_temp_scale == TEMP_SCALE::C)
                 {
+                    reading_c = temp_read;
                     spaState.current_temp = temp_read;
                     ESP_LOGD(TAG, "Spa/temperature/current: %.2f C", temp_read);
                 }
                 else if (esphome_temp_scale == TEMP_SCALE::F)
                 {
+                    reading_c = temp_read;
                     spaState.current_temp = convert_c_to_f(temp_read);
                     ESP_LOGD(TAG, "Spa/temperature/current: %.2f F", temp_read);
                 }
@@ -949,6 +953,8 @@ namespace esphome
                              input_queue[7], temp_read, spaConfig.temperature_scale, esphome_temp_scale);
                 }
             }
+
+            spaState.reading_c = reading_c;
 
             // 8:Flag Byte 3 Hour & 9:Flag Byte 4 Minute => Time
 

@@ -1,6 +1,12 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor
+from esphome.const import (
+    DEVICE_CLASS_TEMPERATURE,
+    ENTITY_CATEGORY_DIAGNOSTIC,
+    STATE_CLASS_MEASUREMENT,
+    UNIT_CELSIUS,
+)
 
 from .. import (
     balboa_spa_ns,
@@ -16,6 +22,11 @@ SpaSensorTypeEnum = SpaSensor.enum("BalboaSpaSensorType", True)
 SpaFaultLogSensor = balboa_spa_ns.class_("BalboaSpaFaultLogSensors", sensor.Sensor)
 SpaFaultLogSensorTypeEnum = SpaFaultLogSensor.enum("BalboaSpaFaultLogSensorType", True)
 
+EstimatedTemperature = balboa_spa_ns.class_("EstimatedTemperature", cg.PollingComponent)
+
+CONF_ESTIMATED_TEMPERATURE = "estimated_temperature"
+CONF_COOLING_RATE = "cooling_rate"
+CONF_ESTIMATOR_ID = "estimator_id"
 CONF_BLOWER = "blower"
 CONF_HIGHRANGE = "highrange"
 CONF_CIRCULATION = "circulation"
@@ -29,6 +40,20 @@ CONF_FAULT_DAYS_AGO = "fault_days_ago"
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(CONF_SPA_ID): cv.use_id(BalboaSpa),
+        cv.GenerateID(CONF_ESTIMATOR_ID): cv.declare_id(EstimatedTemperature),
+        cv.Optional(CONF_ESTIMATED_TEMPERATURE): sensor.sensor_schema(
+            unit_of_measurement=UNIT_CELSIUS,
+            accuracy_decimals=1,
+            device_class=DEVICE_CLASS_TEMPERATURE,
+            state_class=STATE_CLASS_MEASUREMENT,
+        ),
+        cv.Optional(CONF_COOLING_RATE): sensor.sensor_schema(
+            unit_of_measurement="°C/h",
+            accuracy_decimals=2,
+            icon="mdi:thermometer-chevron-down",
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
         cv.Optional(CONF_BLOWER): sensor.sensor_schema(
             SpaSensor,
         ),
@@ -60,6 +85,18 @@ CONFIG_SCHEMA = cv.Schema(
 
 async def to_code(config):
     parent = await cg.get_variable(config[CONF_SPA_ID])
+
+    temperature = config.get(CONF_ESTIMATED_TEMPERATURE)
+    rate = config.get(CONF_COOLING_RATE)
+    if temperature or rate:
+        estimator = cg.new_Pvariable(config[CONF_ESTIMATOR_ID])
+        await cg.register_component(estimator, {})
+        cg.add(estimator.set_update_interval(30000))
+        cg.add(estimator.set_parent(parent))
+        if temperature:
+            cg.add(estimator.set_temperature_sensor(await sensor.new_sensor(temperature)))
+        if rate:
+            cg.add(estimator.set_rate_sensor(await sensor.new_sensor(rate)))
 
     for sensor_type in [CONF_BLOWER, CONF_HIGHRANGE, CONF_CIRCULATION, CONF_RESTMODE, CONF_HEATSTATE]:
         if conf := config.get(sensor_type):

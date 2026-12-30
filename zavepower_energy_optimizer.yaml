@@ -236,6 +236,15 @@ sensor:
       if (isnan(t)) return {};
       return t;
 
+  # The spa only measures the tub while a pump runs. This learns how fast your
+  # own tub cools and estimates the temperature in between.
+  - platform: balboa_spa
+    balboa_spa_id: spa
+    estimated_temperature:
+      name: "Estimated Water Temperature"
+    cooling_rate:
+      name: "Cooling Rate"
+
   # Fault log details. Populated from the spa's fault history (polled every
   # 5 min, or on demand via the "Request Fault Log" button below). See the
   # "Fault Message" / "Fault Log Time" text sensors for the human-readable form.

@@ -9,7 +9,7 @@ struct FakeSpa {
   // f1 hour, minute, duration h, m; f2 hour (bit 7 = enabled), minute, duration h, m
   std::array<uint8_t, 8> schedule{{2, 0, 1, 0, 0x80 | 12, 0, 1, 30}};
   bool clock_24h = true;
-  uint8_t hour = 8, minute = 0, setpoint = 70;
+  uint8_t hour = 8, minute = 0, setpoint = 70, water = 60;
 
   // Fault injection
   bool answer_filter_requests = true;
@@ -26,7 +26,7 @@ struct FakeSpa {
   std::vector<uint8_t> status_frame() const {
     std::vector<uint8_t> body(29, 0);
     body[0] = 0xff; body[1] = 0xaf; body[2] = 0x13;
-    body[5] = 60; body[6] = hour; body[7] = minute; body[8] = 1;
+    body[5] = water; body[6] = hour; body[7] = minute; body[8] = 1;
     body[12] = clock_24h ? 0x02 : 0;
     body[23] = setpoint;
     return frame(body);
