@@ -260,11 +260,30 @@ transaction acknowledgement in this toggle protocol: a response delayed beyond
 the settling interval or a simultaneous topside-panel action can still create
 ambiguity. Hardware testing remains necessary.
 
-Filter 2 enable/schedules, temperature setpoint, blower, and second light retain
-upstream behaviour and do not use these confirmation retries. The thermostat's
+Temperature setpoint, blower, and second light retain upstream behaviour and do
+not use these confirmation retries. The thermostat's
 heat-mode and range requests do use the shared controller.
 
+### Filter schedule edits
+
+The spa only accepts a whole filter schedule. For each edit the device reads the
+current schedule, changes the fields you edited, writes it and reads it back, so
+your other settings (including changes made on the topside panel) are kept.
+**Spa Command Pending** is on meanwhile. **Spa Command Failed** turns on if the
+spa reports a different schedule or nothing is confirmed within 30 seconds; the
+write is not resent. Turning Filter 2 off keeps its start time and duration.
+
+### Spa clock
+
+**Sync Spa Time** keeps the panel's 12h or 24h display. Releases up to 1.1.2
+switched the panel to 12h when syncing; if yours was switched, set it back to
+24h once on the panel.
+
 ### Developing and testing locally
+
+`tests/fake_spa.h` is a simulated spa controller, so the native tests run
+without hardware. It follows our understanding of the protocol, so changes still
+need a trial on a real spa.
 
 The remote `v1` component source becomes available only after these component
 files have been published in a release. To test an unpublished checkout, use
